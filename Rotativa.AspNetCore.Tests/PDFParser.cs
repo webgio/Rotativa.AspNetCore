@@ -1,4 +1,5 @@
-﻿using iText.Kernel.Pdf;
+﻿using Awazira.Pdf.Document;
+using Awazira.Pdf.Objects;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -42,21 +43,20 @@ namespace Rotativa.AspNetCore.Tests
             try
             {
                 // Create a reader for the given PDF file
-                var reader = new PdfReader(inFileName);
-                var document = new PdfDocument(reader);
+                using var document = PdfDocument.Open(inFileName);
                 //outFile = File.CreateText(outFileName);
                 outFile = new StreamWriter(outFileName, false, System.Text.Encoding.UTF8);
 
                 Console.Write("Processing: ");
 
                 int totalLen = 68;
-                float charUnit = ((float)totalLen) / (float)document.GetNumberOfPages();
+                float charUnit = ((float)totalLen) / (float)document.Pages.Count;
                 int totalWritten = 0;
                 float curUnit = 0;
 
-                for (int page = 1; page <= document.GetNumberOfPages(); page++)
+                for (int page = 0; page < document.Pages.Count; page++)
                 {
-                    outFile.Write(ExtractTextFromPDFBytes(document.GetPage(page).GetContentBytes()) + " ");
+                    outFile.Write(ExtractTextFromPDFBytes(GetContentBytes(document.Pages[page])) + " ");
 
                     // Write the progress.
                     if (charUnit >= 1.0f)
@@ -100,6 +100,36 @@ namespace Rotativa.AspNetCore.Tests
             {
                 if (outFile != null) outFile.Close();
             }
+        }
+        #endregion
+
+        #region GetContentBytes
+        /// <summary>
+        /// Returns the decoded content stream(s) of a page, concatenated.
+        /// </summary>
+        private static byte[] GetContentBytes(PdfPage page)
+        {
+            var contents = page.Dictionary.Get(PdfName.Of("Contents"));
+            if (contents is PdfReference reference) contents = reference.Resolve();
+
+            using var buffer = new MemoryStream();
+            if (contents is PdfStream stream)
+            {
+                buffer.Write(stream.ReadDecoded());
+            }
+            else if (contents is PdfArray array)
+            {
+                foreach (var item in array)
+                {
+                    var part = item is PdfReference r ? r.Resolve() : item;
+                    if (part is PdfStream partStream)
+                    {
+                        buffer.Write(partStream.ReadDecoded());
+                        buffer.WriteByte((byte)'\n');
+                    }
+                }
+            }
+            return buffer.ToArray();
         }
         #endregion
 
