@@ -1,7 +1,6 @@
-﻿using iText.Kernel.Exceptions;
-using iText.Kernel.Pdf;
-using iText.Kernel.Pdf.Canvas.Parser;
-using iText.Kernel.Pdf.Canvas.Parser.Listener;
+﻿using Awazira.Pdf;
+using Awazira.Pdf.Extract;
+using Awazira.Pdf.Parsing;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,7 +14,7 @@ namespace Rotativa.AspNetCore.Tests
     {
         private byte[] pdfContent;
         private string pdfText;
-        private PdfReader pdfReader;
+        private PdfFile pdfFile;
 
         public bool PdfIsValid { get; set; }
         public Exception PdfException { get; set; }
@@ -24,12 +23,12 @@ namespace Rotativa.AspNetCore.Tests
         {
             try
             {
-                this.pdfReader = new PdfReader(new MemoryStream(pdfcontent));
+                this.pdfFile = PdfFile.Open(pdfcontent);
                 var parser = new PDFParser();
                 var parsed = parser.ExtractTextFromPDFBytes(pdfcontent);
                 this.PdfIsValid = true;
             }
-            catch (PdfException ex)
+            catch (PdfParseException ex)
             {
                 this.PdfException = ex;
                 this.PdfIsValid = false;
@@ -38,19 +37,17 @@ namespace Rotativa.AspNetCore.Tests
 
         public bool PdfContains(string text)
         {
-            var pdfDocument = new PdfDocument(this.pdfReader);
+            var extractor = new PdfExtractor(this.pdfFile);
 
-            for (int page = 1; page <= pdfDocument.GetNumberOfPages(); page++)
+            for (int page = 0; page < extractor.PageCount; page++)
             {
-                var strategy = new SimpleTextExtractionStrategy();
-                string currentText = PdfTextExtractor.GetTextFromPage(pdfDocument.GetPage(page), strategy);
+                string currentText = extractor.GetPage(page).GetText(TextMode.ContentOrder);
 
                 currentText = Encoding.UTF8.GetString(ASCIIEncoding.Convert(Encoding.Default, Encoding.UTF8, Encoding.Default.GetBytes(currentText)));
                 // Some wkhtmltopdf builds (e.g. macOS) separate words with tabs, so compare on normalized whitespace.
                 currentText = Regex.Replace(currentText, @"\s+", " ");
                 if (currentText.Contains(text))
                     return true;
-                pdfReader.Close();
             }
             return false;
         }
